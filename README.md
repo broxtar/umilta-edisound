@@ -4,7 +4,7 @@ Web equalizer for the **Edisound** USB DAC, by **Umilta**.
 
 This page connects to the Edisound over **Bluetooth** and lets you tune its 10-band parametric equalizer from your phone or computer. Settings are stored on the Edisound itself, so they stay in place whatever device it is plugged into.
 
-**Open it:** `https://broXtar.github.io/umilta-edisound/`
+**Open it:** `https://broxtar.github.io/umilta-edisound/`
 
 ## What you can do
 - Turn the EQ on or off (off = bit-perfect playback)
