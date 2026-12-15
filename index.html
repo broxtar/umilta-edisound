@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Edisound EQ</title>
+<meta name="theme-color" content="#c8551f">
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--fg:#1d1d1b;--mut:#6b6a66;--line:#e3e1db;--acc:#c8551f;--acc2:#2f6f8f;--ok:#2e7d4f}
+@media (prefers-color-scheme:dark){:root{--bg:#161615;--card:#21211f;--fg:#ecebe6;--mut:#9a9890;--line:#34332f;--acc:#e7793f;--acc2:#6fb3d4;--ok:#5fbf86}}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 -apple-system,system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:760px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:4px 0 2px}
+.sub{color:var(--mut);font-size:13px;margin-bottom:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sp{flex:1}
+h2{font-size:15px;margin:0 0 10px}
+button{font:inherit;padding:7px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button:active{transform:translateY(1px)}
+input,select,textarea{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 6px}
+input[type=number]{width:72px}
+input[type=range]{flex:1;min-width:90px;accent-color:var(--acc)}
+canvas{width:100%;height:210px;display:block}
+.sw{position:relative;width:46px;height:26px;display:inline-block}
+.sw input{opacity:0;width:0;height:0}
+.sw span{position:absolute;inset:0;background:var(--line);border-radius:13px;transition:.15s}
+.sw span:before{content:"";position:absolute;width:20px;height:20px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.15s}
+.sw input:checked+span{background:var(--ok)}
+.sw input:checked+span:before{transform:translateX(20px)}
+.band,.bh{display:grid;grid-template-columns:22px 118px 84px 1fr 66px 64px;grid-template-areas:"on ty f gs gn q";gap:6px;align-items:center}
+.band{padding:6px 0;border-top:1px solid var(--line)}
+.band:first-of-type{border-top:0}
+.bh{font-size:12px;color:var(--mut)}
+.band select,.band input[type=number]{width:100%}
+.c-on{grid-area:on}.c-ty{grid-area:ty}.c-f{grid-area:f}.c-gs{grid-area:gs}.c-gn{grid-area:gn}.c-q{grid-area:q}
+.lbl{font-size:12px;color:var(--mut)}
+.leg{display:flex;gap:14px;font-size:12px;color:var(--mut);margin:6px 0 2px}
+.leg i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+@media (max-width:560px){
+ .band,.bh{grid-template-columns:22px 1fr 78px 62px;grid-template-areas:"on ty f q" "gs gs gs gn"}
+ .bh .c-gs,.bh .c-gn{display:none}
+}
+.pre{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.pre:first-of-type{border-top:0}
+.pn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pn.empty{color:var(--mut);font-style:italic}
+textarea{width:100%;min-height:90px;font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.msg{font-size:13px;color:var(--mut);min-height:18px}
+.err{color:#c0392b}
+</style>
+</head>
+<body>
+<main>
+<h1>Edisound equalizer</h1>
+<div class="sub" id="status">Connecting…</div>
+
+<div class="card" id="btc" style="display:none">
+ <div class="row">
+  <div class="sp msg" id="btm">Hold the button on the Edisound for <b>3 seconds</b> until the LED stays blue, then tap Connect and pick <b>Edisound</b>.</div>
+  <button class="pri" id="btb">Connect</button>
+ </div>
+</div>
+
+<div class="card">
+ <div class="row">
+  <label class="sw"><input type="checkbox" id="en"><span></span></label>
+  <b id="enl">EQ off</b>
+  <span class="sp"></span>
+  <button id="flat">Reset to flat</button>
+ </div>
+ <div class="leg"><span><i style="background:var(--acc)"></i>EQ curve</span><span><i style="background:var(--acc2)"></i>Output level (with preamp)</span></div>
+ <canvas id="cv" width="720" height="210"></canvas>
+ <div class="row">
+  <span class="lbl">Preamp</span>
+  <input type="range" id="pre" min="-24" max="6" step="0.5">
+  <input type="number" id="pren" min="-24" max="6" step="0.5"> dB
+  <label class="lbl"><input type="checkbox" id="auto" checked> auto</label>
+ </div>
+ <div class="msg">Auto preamp lowers the level by your biggest boost, so the EQ never distorts.</div>
+</div>
+
+<div class="card">
+ <h2>Bands</h2>
+ <div class="bh"><span class="c-on">On</span><span class="c-ty">Type</span><span class="c-f">Freq (Hz)</span><span class="c-gs">Gain (dB)</span><span class="c-gn"></span><span class="c-q">Q</span></div>
+ <div id="bands"></div>
+</div>
+
+<div class="card">
+ <h2>Presets (saved on the Edisound)</h2>
+ <div id="presets"></div>
+</div>
+
+<div class="card">
+ <h2>Import AutoEQ</h2>
+ <div class="msg">On autoeq.app, pick your headphones, choose "Custom parametric eq" or download "ParametricEQ.txt", then paste it here.</div>
+ <textarea id="aeq" placeholder="Preamp: -6.2 dB&#10;Filter 1: ON LSC Fc 105 Hz Gain 5.6 dB Q 0.70&#10;Filter 2: ON PK Fc 1500 Hz Gain -2.1 dB Q 1.20"></textarea>
+ <div class="row"><button class="pri" id="aeqb">Apply</button><span class="msg" id="aeqm"></span></div>
+</div>
+
+<div class="card">
+ <div class="row">
+  <div class="sp msg" id="wifi"></div>
+  <button id="woff">Turn off</button>
+ </div>
+ <div class="msg" id="diag"></div>
+</div>
+<div class="msg" style="text-align:center;margin:6px 0 18px">Edisound · by Umilta</div>
+</main>
+
+<script>
+var TYPES=[["PK","Peak"],["LS","Low shelf"],["HS","High shelf"],["LP","Low-pass"],["HP","High-pass"]];
+var S=null, RATE=48000, sendT=null, busy=false, again=false;
+var $=function(id){return document.getElementById(id)};
+
+/* Transport: served by the DAC over Wi-Fi -> HTTP; opened anywhere else -> Bluetooth */
+var DIRECT=location.hostname==="192.168.4.1"||/[?&]wifi\b/.test(location.search);
+var SVC="7e1a0001-3c4f-4b2a-9d55-5d0e8a1b2c3d",RXC="7e1a0002-3c4f-4b2a-9d55-5d0e8a1b2c3d",TXC="7e1a0003-3c4f-4b2a-9d55-5d0e8a1b2c3d";
+var bt={dev:null,rx:null,parts:[],pend:null,q:Promise.resolve()};
+function api(path,body){
+ if(DIRECT)return fetch(path,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{})
+  .then(function(r){if(!r.ok)throw new Error(r.status);return r.json()});
+ return bleReq(body?"POST":"GET",path,body?JSON.stringify(body):"");
+}
+function bleReq(m,path,body){
+ var job=bt.q.then(function(){
+  if(!bt.rx)throw new Error("not connected");
+  return new Promise(function(res,rej){
+   var t=setTimeout(function(){bt.pend=null;rej(new Error("timeout"))},10000);
+   bt.pend={res:function(v){clearTimeout(t);res(v)},rej:function(e){clearTimeout(t);rej(e)}};
+   var data=new TextEncoder().encode(m+" "+path+"\n"+body),N=180,i=0,chain=Promise.resolve();
+   do{(function(off){
+     var n=Math.min(N,data.length-off),pk=new Uint8Array(n+1);
+     pk[0]=(off===0?1:0)|(off+n>=data.length?2:0);pk.set(data.subarray(off,off+n),1);
+     chain=chain.then(function(){return bt.rx.writeValueWithResponse?bt.rx.writeValueWithResponse(pk):bt.rx.writeValue(pk)});
+    })(i);i+=N}while(i<data.length);
+   chain.catch(function(e){if(bt.pend){bt.pend.rej(e);bt.pend=null}});
+  });
+ });
+ bt.q=job.catch(function(){});
+ return job;
+}
+function onNotify(e){
+ var v=new Uint8Array(e.target.value.buffer.slice(e.target.value.byteOffset,e.target.value.byteOffset+e.target.value.byteLength));
+ if(v[0]&1)bt.parts=[];
+ bt.parts.push(v.subarray(1));
+ if(!(v[0]&2)||!bt.pend)return;
+ var len=0;bt.parts.forEach(function(p){len+=p.length});
+ var all=new Uint8Array(len),o=0;bt.parts.forEach(function(p){all.set(p,o);o+=p.length});
+ var txt=new TextDecoder().decode(all),nl=txt.indexOf("\n"),code=+txt.slice(0,nl),p=bt.pend;bt.pend=null;
+ if(code!==200)p.rej(new Error(code));else{try{p.res(JSON.parse(txt.slice(nl+1)))}catch(err){p.rej(err)}}
+}
+function btConnect(){
+ if(!navigator.bluetooth){
+  $("btm").innerHTML="This browser can't use Bluetooth. Use <b>Chrome</b> (Android, Mac, Windows) or the <b>Bluefy</b> app on iPhone.";
+  status("No Bluetooth in this browser",1);return;
+ }
+ var pick=bt.dev?Promise.resolve(bt.dev):navigator.bluetooth.requestDevice({filters:[{services:[SVC]},{namePrefix:"Edisound"}],optionalServices:[SVC]});
+ status("Connecting over Bluetooth…");
+ pick.then(function(d){
+  if(!bt.dev){bt.dev=d;d.addEventListener("gattserverdisconnected",function(){bt.rx=null;$("btc").style.display="";$("btb").textContent="Reconnect";$("btm").textContent="Disconnected from the DAC.";status("Disconnected",1)})}
+  return d.gatt.connect();
+ }).then(function(g){return g.getPrimaryService(SVC)})
+ .then(function(s){return Promise.all([s.getCharacteristic(RXC),s.getCharacteristic(TXC)])})
+ .then(function(c){bt.rx=c[0];c[1].addEventListener("characteristicvaluechanged",onNotify);return c[1].startNotifications()})
+ .then(function(){$("btc").style.display="none";return api("/api/state")}).then(apply)
+ .catch(function(e){if(e&&e.name==="NotFoundError"){status("No DAC picked. Hold the button on the Edisound for 3 s until the LED stays blue, then try again.",1)}else{status("Bluetooth connection failed ("+(e&&e.message||e)+"). Try again.",1)}});
+}
+
+/* RBJ biquad coefficients, same math as the firmware */
+function coef(b,fs){
+ if(!b.on)return null;
+ var f=Math.min(b.f,0.45*fs),w=2*Math.PI*f/fs,c=Math.cos(w),s=Math.sin(w),al=s/(2*b.q),A=Math.pow(10,b.g/40),sa=2*Math.sqrt(A)*al,r;
+ switch(b.type){
+  case"PK":if(Math.abs(b.g)<0.01)return null;r=[1+al*A,-2*c,1-al*A,1+al/A,-2*c,1-al/A];break;
+  case"LS":if(Math.abs(b.g)<0.01)return null;r=[A*((A+1)-(A-1)*c+sa),2*A*((A-1)-(A+1)*c),A*((A+1)-(A-1)*c-sa),(A+1)+(A-1)*c+sa,-2*((A-1)+(A+1)*c),(A+1)+(A-1)*c-sa];break;
+  case"HS":if(Math.abs(b.g)<0.01)return null;r=[A*((A+1)+(A-1)*c+sa),-2*A*((A-1)+(A+1)*c),A*((A+1)+(A-1)*c-sa),(A+1)-(A-1)*c+sa,2*((A-1)-(A+1)*c),(A+1)-(A-1)*c-sa];break;
+  case"LP":r=[(1-c)/2,1-c,(1-c)/2,1+al,-2*c,1-al];break;
+  case"HP":r=[(1+c)/2,-(1+c),(1+c)/2,1+al,-2*c,1-al];break;
+  default:return null;
+ }
+ return r;
+}
+function magDb(cs,f,fs){
+ var w=2*Math.PI*f/fs,c1=Math.cos(w),s1=Math.sin(w),c2=Math.cos(2*w),s2=Math.sin(2*w),db=0;
+ cs.forEach(function(k){
+  var nr=k[0]+k[1]*c1+k[2]*c2,ni=-(k[1]*s1+k[2]*s2),dr=k[3]+k[4]*c1+k[5]*c2,di=-(k[4]*s1+k[5]*s2);
+  db+=10*Math.log10((nr*nr+ni*ni)/(dr*dr+di*di));
+ });
+ return db;
+}
+
+function draw(){
+ var cv=$("cv"),d=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;
+ cv.width=W*d;cv.height=H*d;var g=cv.getContext("2d");g.scale(d,d);
+ var st=getComputedStyle(document.documentElement),line=st.getPropertyValue("--line"),mut=st.getPropertyValue("--mut"),acc=st.getPropertyValue("--acc"),acc2=st.getPropertyValue("--acc2");
+ var R=15,x=function(f){return Math.log(f/20)/Math.log(1000)*W},y=function(db){return H/2-db/R*(H/2-10)};
+ g.font="11px system-ui";g.fillStyle=mut;g.strokeStyle=line;g.lineWidth=1;
+ [50,100,200,500,1000,2000,5000,10000].forEach(function(f){g.beginPath();g.moveTo(x(f),0);g.lineTo(x(f),H);g.stroke();g.fillText(f>=1000?f/1000+"k":f,x(f)+3,H-4)});
+ [-12,-6,0,6,12].forEach(function(db){g.beginPath();g.moveTo(0,y(db));g.lineTo(W,y(db));g.stroke();g.fillText((db>0?"+":"")+db,3,y(db)-3)});
+ if(!S)return;
+ var cs=S.bands.map(function(b){return coef(b,RATE)}).filter(Boolean),pre=S.preamp;
+ function curve(withPre,col,wd){
+  g.strokeStyle=col;g.lineWidth=wd;g.beginPath();
+  for(var i=0;i<=W;i++){var f=20*Math.pow(1000,i/W),v=magDb(cs,f,RATE)+(withPre?pre:0);i?g.lineTo(i,y(v)):g.moveTo(i,y(v))}
+  g.stroke();
+ }
+ g.globalAlpha=S.enabled?1:0.35;
+ curve(true,acc2,1.5);curve(false,acc,2.5);
+ S.bands.forEach(function(b){if(!b.on)return;g.fillStyle=acc;g.beginPath();var dy=(b.type=="LP"||b.type=="HP")?0:b.g;g.arc(x(Math.max(20,Math.min(20000,b.f))),y(dy),4,0,7);g.fill()});
+ g.globalAlpha=1;
+}
+
+function autoPre(){
+ if(!$("auto").checked)return;
+ var cs=S.bands.map(function(b){return coef(b,RATE)}).filter(Boolean),mx=0;
+ for(var i=0;i<=200;i++){var f=20*Math.pow(1000,i/200);mx=Math.max(mx,magDb(cs,f,RATE))}
+ S.preamp=-Math.ceil(mx*2)/2;
+}
+
+function send(){
+ clearTimeout(sendT);
+ sendT=setTimeout(function(){
+  if(busy){again=true;return}
+  busy=true;
+  api("/api/eq",S).then(function(){busy=false;if(again){again=false;send()}}).catch(function(e){busy=false;status("Could not reach the Edisound ("+e.message+")",1)});
+ },120);
+}
+function changed(){autoPre();syncPre();draw();send()}
+
+function syncPre(){$("pre").value=S.preamp;$("pren").value=S.preamp;$("en").checked=S.enabled;$("enl").textContent=S.enabled?"EQ on":"EQ off"}
+
+function bandsUI(){
+ var box=$("bands");box.innerHTML="";
+ S.bands.forEach(function(b,i){
+  var r=document.createElement("div");r.className="band";
+  var opts=TYPES.map(function(t){return'<option value="'+t[0]+'"'+(t[0]==b.type?" selected":"")+">"+t[1]+"</option>"}).join("");
+  r.innerHTML='<input type="checkbox" class="on c-on"'+(b.on?" checked":"")+'>'+
+   '<select class="ty c-ty">'+opts+'</select>'+
+   '<input type="number" class="f c-f" min="10" max="22000" step="1" value="'+b.f+'">'+
+   '<input type="range" class="gr c-gs" min="-15" max="15" step="0.5" value="'+b.g+'">'+
+   '<input type="number" class="gn c-gn" min="-24" max="24" step="0.1" value="'+b.g+'">'+
+   '<input type="number" class="q c-q" min="0.1" max="20" step="0.05" value="'+b.q+'">';
+  var q=function(c){return r.querySelector(c)};
+  q(".on").onchange=function(){b.on=this.checked;changed()};
+  q(".ty").onchange=function(){b.type=this.value;changed()};
+  q(".f").onchange=function(){b.f=+this.value||b.f;changed()};
+  q(".gr").oninput=function(){b.g=+this.value;q(".gn").value=b.g;changed()};
+  q(".gn").onchange=function(){b.g=+this.value||0;q(".gr").value=b.g;changed()};
+  q(".q").onchange=function(){b.q=+this.value||b.q;changed()};
+  box.appendChild(r);
+ });
+}
+
+function presetsUI(list){
+ var box=$("presets");box.innerHTML="";
+ list.forEach(function(p){
+  var r=document.createElement("div");r.className="pre";
+  var nm=document.createElement("div");nm.className="pn"+(p.name?"":" empty");nm.textContent=p.name||("Empty slot "+(p.slot+1));
+  var bt=document.createElement("div");bt.className="row";
+  function btn(t,fn,pri){var b=document.createElement("button");b.textContent=t;if(pri)b.className="pri";b.onclick=fn;bt.appendChild(b)}
+  if(p.name)btn("Load",function(){act({action:"load",slot:p.slot},"Loaded "+p.name)},1);
+  btn(p.name?"Overwrite":"Save here",function(){var n=prompt("Preset name",p.name||"My EQ");if(n)act({action:"save",slot:p.slot,name:n.slice(0,23)},"Saved "+n)});
+  if(p.name)btn("Delete",function(){if(confirmDel(p.name))act({action:"delete",slot:p.slot},"Deleted")});
+  r.appendChild(nm);r.appendChild(bt);box.appendChild(r);
+ });
+}
+function confirmDel(n){return window.confirm("Delete preset \""+n+"\"?")}
+function act(body,okMsg){api("/api/preset",body).then(function(st){apply(st);status(okMsg)}).catch(function(e){status("Preset failed ("+e.message+")",1)})}
+
+function status(t,err){var s=$("status");s.textContent=t;s.className="sub"+(err?" err":"")}
+function diagUI(d){
+ if(!d)return;
+ var up=Math.floor(d.uptime_s/60);
+ $("diag").textContent="Device: running "+up+" min since last start · last start: "+d.reset+" · restarts since power-on: "+d.restarts+" (power dips: "+d.brownouts+") · last Wi-Fi off: "+d.last_off;
+ $("diag").className="msg"+(d.brownouts>0||/crash/.test(d.reset)?" err":"");
+}
+function apply(st){
+ S=st.eq;RATE=st.rate||48000;diagUI(st.diag);
+ $("auto").checked=false;
+ syncPre();bandsUI();presetsUI(st.presets);draw();
+ status("Connected · "+(RATE/1000)+" kHz · changes apply instantly and are saved on the Edisound");
+}
+
+function importAEQ(){
+ var t=$("aeq").value,m,bands=[],pre=null;
+ var map={PK:"PK",PEQ:"PK",LSC:"LS",LS:"LS",HSC:"HS",HS:"HS",LP:"LP",LPQ:"LP",HP:"HP",HPQ:"HP"};
+ if((m=/Preamp:\s*([-+\d.]+)\s*dB/i.exec(t)))pre=+m[1];
+ var re=/Filter\s*\d*\s*:\s*ON\s+([A-Z]+)\s+Fc\s+([\d.]+)\s*Hz(?:\s+Gain\s+([-+\d.]+)\s*dB)?(?:\s+Q\s+([\d.]+))?/gi;
+ while((m=re.exec(t))){
+  var ty=map[m[1].toUpperCase()];if(!ty)continue;
+  bands.push({on:true,type:ty,f:+m[2],g:m[3]?+m[3]:0,q:m[4]?+m[4]:0.707});
+ }
+ if(!bands.length){$("aeqm").textContent="No filters found. Paste the full ParametricEQ text.";$("aeqm").className="msg err";return}
+ var used=bands.slice(0,10);
+ while(used.length<10)used.push({on:false,type:"PK",f:1000,g:0,q:1});
+ S.bands=used;S.enabled=true;
+ $("auto").checked=pre===null;
+ if(pre!==null)S.preamp=Math.max(-24,Math.min(6,pre));
+ changed();bandsUI();
+ $("aeqm").className="msg";
+ $("aeqm").textContent="Applied "+Math.min(bands.length,10)+" filters"+(bands.length>10?" (only the first 10 fit)":"")+". Save it as a preset to keep it.";
+}
+
+$("en").onchange=function(){S.enabled=this.checked;changed()};
+$("pre").oninput=function(){$("auto").checked=false;S.preamp=+this.value;syncPre();draw();send()};
+$("pren").onchange=function(){$("auto").checked=false;S.preamp=+this.value||0;syncPre();draw();send()};
+$("auto").onchange=function(){changed()};
+$("flat").onclick=function(){S.bands.forEach(function(b){if(b.type=="PK"||b.type=="LS"||b.type=="HS")b.g=0});S.preamp=0;changed();bandsUI()};
+$("aeqb").onclick=importAEQ;
+$("woff").onclick=function(){api("/api/radio_off",{}).catch(function(){}).finally(function(){status(DIRECT?"Wi-Fi is turning off.":"Bluetooth is turning off.");$("woff").disabled=true})};
+$("btb").onclick=btConnect;
+$("woff").textContent=DIRECT?"Turn Wi-Fi off":"Turn Bluetooth off";
+$("wifi").textContent=DIRECT?"Wi-Fi turns off by itself 10 minutes after the last device disconnects. To turn it on again, hold the button on the Edisound for 8 seconds.":"Bluetooth turns off by itself 10 minutes after the page disconnects. To turn it on again, hold the button on the Edisound for 3 seconds.";
+window.onresize=draw;
+
+if(DIRECT)api("/api/state").then(apply).catch(function(e){status("Could not reach the Edisound. Are you connected to the Edisound Wi-Fi?",1)});
+else{$("btc").style.display="";status("Not connected")}
+</script>
+</body>
+</html>
