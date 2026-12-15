@@ -60,9 +60,6 @@ Hold the button for **8 seconds** until the LED turns **purple**, join the Wi-Fi
 ## Privacy
 The page runs entirely in your browser. It talks only to the Edisound over Bluetooth and sends nothing to any server.
 
-## Updating this page
-Replace `index.html` in this repository with the new version and commit. GitHub Pages updates within a minute; reload the page (or reopen the home-screen icon) to get it.
-
 ## Technical notes
 - BLE GATT service `7e1a0001-3c4f-4b2a-9d55-5d0e8a1b2c3d`
   - RX `7e1a0002-…` (write): request `METHOD path` + newline + JSON body
